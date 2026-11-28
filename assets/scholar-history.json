@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "author": "tVb54uUAAAAJ",
-  "yearly_at": "2026-11-28T11:57:08.220Z",
+  "yearly_at": "2026-11-28T22:09:49.732Z",
   "yearly": {
     "2023": 5,
     "2024": 17,
@@ -293,6 +293,7 @@
     {"at":"2026-11-26T23:53:58.000Z","citations":726,"h_index":16,"i10_index":22,"source":"git"},
     {"at":"2026-11-27T12:41:28.000Z","citations":726,"h_index":16,"i10_index":22,"source":"git"},
     {"at":"2026-11-27T23:31:20.000Z","citations":739,"h_index":16,"i10_index":23,"source":"git"},
-    {"at":"2026-11-28T11:57:08.220Z","citations":739,"h_index":16,"i10_index":23,"counts":{"WA5NYHcadZ8C":4,"HoB7MX3m0LUC":20,"08ZZubdj9fEC":10,"bnK-pcrLprsC":2,"eJXPG6dFmWUC":48,"XiSMed-E-HIC":26,"9vf0nzSNQJEC":0,"vRqMK49ujn8C":27,"J-pR_7NvFogC":6,"SP6oXDckpogC":14,"_B80troHkn4C":3,"tkaPQYYpVKoC":0,"a0OBvERweLwC":34,"D03iK_w7-QYC":19,"f2IySw72cVMC":68,"HE397vMXCloC":3,"CHSYGLWDkRkC":9,"LPZeul_q3PIC":1,"eMMeJKvmdy0C":4,"mvPsJ3kp5DgC":17,"1qzjygNMrQYC":1,"AXPGKjj_ei8C":12,"K3LRdlH-MEoC":43,"_xSYboBqXhAC":13,"LkGwnXOMwfcC":4,"4OULZ7Gr8RgC":29,"BrmTIyaxlBUC":13,"4fKUyHm3Qg0C":7,"KxtntwgDAa4C":49,"5ugPr518TE4C":12,"1sJd4Hv_s6UC":20,"JoZmwDi-zQgC":3,"Tiz5es2fbqcC":2,"Y5dfb0dijaUC":4,"pyW8ca7W8N0C":5,"q3oQSFYPqjQC":31,"sSrBHYA8nusC":56,"V3AGJWp-ZtQC":1,"ZHo1McVdvXMC":3,"olpn-zPbct0C":1,"dfsIfKJdRG4C":20,"5awf1xo2G04C":0,"738O_yMBCRsC":8,"dshw04ExmUIC":65,"UxriW0iASnsC":15,"tS2w5q8j5-wC":6,"PELIpwtuRlgC":1}}
+    {"at":"2026-11-28T11:57:08.220Z","citations":739,"h_index":16,"i10_index":23,"counts":{"WA5NYHcadZ8C":4,"HoB7MX3m0LUC":20,"08ZZubdj9fEC":10,"bnK-pcrLprsC":2,"eJXPG6dFmWUC":48,"XiSMed-E-HIC":26,"9vf0nzSNQJEC":0,"vRqMK49ujn8C":27,"J-pR_7NvFogC":6,"SP6oXDckpogC":14,"_B80troHkn4C":3,"tkaPQYYpVKoC":0,"a0OBvERweLwC":34,"D03iK_w7-QYC":19,"f2IySw72cVMC":68,"HE397vMXCloC":3,"CHSYGLWDkRkC":9,"LPZeul_q3PIC":1,"eMMeJKvmdy0C":4,"mvPsJ3kp5DgC":17,"1qzjygNMrQYC":1,"AXPGKjj_ei8C":12,"K3LRdlH-MEoC":43,"_xSYboBqXhAC":13,"LkGwnXOMwfcC":4,"4OULZ7Gr8RgC":29,"BrmTIyaxlBUC":13,"4fKUyHm3Qg0C":7,"KxtntwgDAa4C":49,"5ugPr518TE4C":12,"1sJd4Hv_s6UC":20,"JoZmwDi-zQgC":3,"Tiz5es2fbqcC":2,"Y5dfb0dijaUC":4,"pyW8ca7W8N0C":5,"q3oQSFYPqjQC":31,"sSrBHYA8nusC":56,"V3AGJWp-ZtQC":1,"ZHo1McVdvXMC":3,"olpn-zPbct0C":1,"dfsIfKJdRG4C":20,"5awf1xo2G04C":0,"738O_yMBCRsC":8,"dshw04ExmUIC":65,"UxriW0iASnsC":15,"tS2w5q8j5-wC":6,"PELIpwtuRlgC":1}},
+    {"at":"2026-11-28T22:09:49.732Z","citations":739,"h_index":16,"i10_index":23,"counts":{"WA5NYHcadZ8C":4,"HoB7MX3m0LUC":20,"08ZZubdj9fEC":10,"bnK-pcrLprsC":2,"eJXPG6dFmWUC":48,"XiSMed-E-HIC":26,"9vf0nzSNQJEC":0,"vRqMK49ujn8C":27,"J-pR_7NvFogC":6,"SP6oXDckpogC":14,"_B80troHkn4C":3,"tkaPQYYpVKoC":0,"a0OBvERweLwC":34,"D03iK_w7-QYC":19,"f2IySw72cVMC":68,"HE397vMXCloC":3,"CHSYGLWDkRkC":9,"LPZeul_q3PIC":1,"eMMeJKvmdy0C":4,"mvPsJ3kp5DgC":17,"1qzjygNMrQYC":1,"AXPGKjj_ei8C":12,"K3LRdlH-MEoC":43,"_xSYboBqXhAC":13,"LkGwnXOMwfcC":4,"4OULZ7Gr8RgC":29,"BrmTIyaxlBUC":13,"4fKUyHm3Qg0C":7,"KxtntwgDAa4C":49,"5ugPr518TE4C":12,"1sJd4Hv_s6UC":20,"JoZmwDi-zQgC":3,"Tiz5es2fbqcC":2,"Y5dfb0dijaUC":4,"pyW8ca7W8N0C":5,"q3oQSFYPqjQC":31,"sSrBHYA8nusC":56,"V3AGJWp-ZtQC":1,"ZHo1McVdvXMC":3,"olpn-zPbct0C":1,"dfsIfKJdRG4C":20,"5awf1xo2G04C":0,"738O_yMBCRsC":8,"dshw04ExmUIC":65,"UxriW0iASnsC":15,"tS2w5q8j5-wC":6,"PELIpwtuRlgC":1}}
   ]
 }
