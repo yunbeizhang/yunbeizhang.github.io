@@ -562,7 +562,8 @@ function drawBars(target, animate) {
 }
 
 function shortVenue(venue) {
-  return venue.replace(/,?\s*\d{4}$/, "").replace(/^arXiv preprint arXiv:.*/i, "arXiv").slice(0, 60);
+  if (/^URL\b|https?:|openreview\.\s?net/i.test(venue)) return "";  // Scholar sometimes stores a link here
+  return venue.replace(/,?\s*\d{4}$/, "").replace(/^arXiv preprint arXiv:.*/i, "arXiv");
 }
 
 function renderMain(animate) {
@@ -578,7 +579,7 @@ function renderMain(animate) {
   if (paper) {
     const parts = [];
     if (paper.year) parts.push(el("span", null, String(paper.year)));
-    if (paper.venue) parts.push(el("span", "v", shortVenue(paper.venue)));
+    if (paper.venue && shortVenue(paper.venue)) parts.push(el("span", "v", shortVenue(paper.venue)));
     if (!D.sample) {
       const link = el("a", null, "Google Scholar");
       link.href = scholarUrl(S.paper);
@@ -764,7 +765,7 @@ function renderTable(model) {
     title.addEventListener("click", () => selectPaper(r.id === S.paper ? null : r.id, true));
     const meta = el("div", "p-meta");
     if (r.year) meta.append(el("span", null, String(r.year)));
-    if (r.venue) meta.append(el("span", "v", shortVenue(r.venue)));
+    if (r.venue && shortVenue(r.venue)) meta.append(el("span", "v", shortVenue(r.venue)));
     main.append(title, meta);
     const trend = el("td", "c-trend");
     trend.append(sparkline(r.id));
@@ -807,10 +808,15 @@ function renderTiles(model) {
   $("t-gain-note").textContent = gain == null ? ""
     : ["≈ " + (gain / span).toFixed(1) + " a day", rangeLabel()].filter(Boolean).join(" · ");
 
-  countTo($("t-h"), to.h_index ?? 0, n => isInt(to.h_index) ? fmt.format(n) : "—");
-  countTo($("t-i10"), to.i10_index ?? 0, n => isInt(to.i10_index) ? fmt.format(n) : "—");
-  const dh = isInt(from.h_index) && isInt(to.h_index) ? to.h_index - from.h_index : 0;
-  const di = isInt(from.i10_index) && isInt(to.i10_index) ? to.i10_index - from.i10_index : 0;
+  // Some imported checks have totals only: compare indices between the first and
+  // last checks in the window that have them.
+  const indexed = c => isInt(c.h_index) && isInt(c.i10_index);
+  let first = null, last = null;
+  for (let i = S.from; i <= S.to; i++) if (indexed(D.caps[i])) { first ??= D.caps[i]; last = D.caps[i]; }
+  countTo($("t-h"), last?.h_index ?? 0, n => last ? fmt.format(n) : "—");
+  countTo($("t-i10"), last?.i10_index ?? 0, n => last ? fmt.format(n) : "—");
+  const dh = first && last ? last.h_index - first.h_index : 0;
+  const di = first && last ? last.i10_index - first.i10_index : 0;
   const indexNote = $("t-index-note");
   indexNote.className = "note";
   indexNote.replaceChildren();
