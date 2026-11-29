@@ -1,0 +1,108 @@
+# Site analytics, saved to the private repository yunbeizhang/analysis-data and
+# shown on the citation page (readable only with the owner's token).
+#
+# citations: checks Google Scholar twice a day via SerpAPI (one search per 100
+#   papers). Updates the homepage number in assets/scholar.json here and appends
+#   the full check to analysis-data/scholar-history.json. On the 1st of each month,
+#   or when run by hand with "per-paper years" ticked, it also saves each cited
+#   paper's citations per year (one extra search per paper).
+# visitors: once a day, copies Google Analytics aggregates (visits by day, city,
+#   page and source) to analysis-data/visitors.json.
+#
+# Running it by hand (Actions tab or the page's refresh button) does both.
+# Secrets: SERPAPI_KEY; DATA_TOKEN (fine-grained token, Contents: read and write on
+# analysis-data only); GA_PROPERTY_ID and GA_CREDENTIALS (the Analytics service
+# account's JSON key). Without the two GA secrets the visitors job does nothing.
+name: Update site analytics
+
+on:
+  schedule:
+    - cron: "17 3,15 * * *"   # citations: 03:17 and 15:17 UTC (GitHub may start scheduled runs late)
+    - cron: "47 16 1 * *"     # citations: monthly, plus per-paper citations per year
+    - cron: "23 13 * * *"     # visitors: daily
+  workflow_dispatch:
+    inputs:
+      paper_years:
+        description: "Also save per-paper citations per year (one extra search per paper)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site-analytics
+  cancel-in-progress: false
+
+jobs:
+  citations:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule != '23 13 * * *'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: yunbeizhang/analysis-data
+          token: ${{ secrets.DATA_TOKEN }}
+          path: data
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: >-
+          python scripts/update_scholar.py --history data/scholar-history.json
+          ${{ (inputs.paper_years || github.event.schedule == '47 16 1 * *') && '--paper-years' || '' }}
+          ${{ github.event_name == 'workflow_dispatch' && '--fresh' || '' }}
+        env:
+          SCHOLAR_ID: tVb54uUAAAAJ
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+      - name: Save the history (private repository)
+        working-directory: data
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scholar-history.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Record Google Scholar check"
+          git pull --rebase --quiet
+          git push
+      - name: Update the homepage number
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/scholar.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Update Google Scholar citations"
+          git pull --rebase --quiet
+          git push
+
+  visitors:
+    needs: citations
+    if: >-
+      always() && (github.event_name == 'workflow_dispatch' || github.event.schedule == '23 13 * * *')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: yunbeizhang/analysis-data
+          token: ${{ secrets.DATA_TOKEN }}
+          path: data
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --quiet google-auth requests
+      - run: python scripts/update_visitors.py --out data/visitors.json
+        env:
+          GA_PROPERTY_ID: ${{ secrets.GA_PROPERTY_ID }}
+          GA_CREDENTIALS: ${{ secrets.GA_CREDENTIALS }}
+      - name: Save visitor statistics (private repository)
+        working-directory: data
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -f visitors.json ] || exit 0
+          git add visitors.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Record visitor statistics"
+          git pull --rebase --quiet
+          git push

@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Citations · Yunbei Zhang</title>
+  <title>Analysis · Yunbei Zhang</title>
   <link rel="icon" type="image/png" href="../assets/img/icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,9 +26,27 @@
 
   <main class="wrap">
     <div class="page-head">
-      <h1>Citations</h1>
+      <h1 id="title">Citations</h1>
+      <div class="views" id="views" role="tablist" aria-label="View" hidden>
+        <button type="button" role="tab" data-view="citations" aria-selected="true">Citations</button>
+        <button type="button" role="tab" data-view="visitors" aria-selected="false">Visitors</button>
+      </div>
       <span class="aside" id="checked"></span>
+      <button type="button" class="refresh-btn" id="refresh-btn" title="Check Google Scholar now" aria-label="Check Google Scholar now" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 6.1A5.4 5.4 0 0 0 3 5.2M2.8 9.9A5.4 5.4 0 0 0 13 10.8"/><path d="M3 2.2v3h3M13 13.8v-3h-3"/></svg>
+      </button>
+      <span class="aside refresh-status" id="refresh-status" role="status"></span>
     </div>
+    <form class="refresh-panel" id="refresh-panel" hidden>
+      <p id="refresh-why"></p>
+      <div class="token-row">
+        <input type="password" id="token-input" placeholder="github_pat_…" autocomplete="off" spellcheck="false" aria-label="GitHub token">
+        <button type="submit" class="btn">Save and open</button>
+      </div>
+      <p class="panel-links"><a href="https://github.com/yunbeizhang/yunbeizhang.github.io/actions/workflows/scholar.yml">Or run it on GitHub</a><button type="button" id="token-forget" class="link-btn" hidden>Forget the saved token</button><button type="button" id="panel-close" class="link-btn">Close</button></p>
+    </form>
+
+    <p class="locked" id="locked" hidden>Citation counts are on <a href="https://scholar.google.com/citations?user=tVb54uUAAAAJ&amp;hl=en">Google Scholar</a>.</p>
 
     <div class="range-row" id="range-row" hidden>
       <div class="tabs" id="ranges" role="group" aria-label="Time range"></div>
@@ -119,6 +137,67 @@
           </table>
         </div>
       </section>
+    </div>
+
+    <p class="empty visitors-empty" id="visitors-empty" hidden></p>
+    <div id="visitors-board" hidden>
+      <div class="stats" aria-label="Visitor summary">
+        <div class="stat-cell">
+          <h2 class="sub">Visitors</h2>
+          <p class="big" id="v-users">—</p>
+          <p class="note" id="v-users-note"></p>
+        </div>
+        <div class="stat-cell">
+          <h2 class="sub">Visits</h2>
+          <p class="big" id="v-visits">—</p>
+          <p class="note" id="v-visits-note"></p>
+        </div>
+        <div class="stat-cell">
+          <h2 class="sub">Page views</h2>
+          <p class="big" id="v-views">—</p>
+          <p class="note" id="v-views-note"></p>
+        </div>
+        <div class="stat-cell">
+          <h2 class="sub">Places</h2>
+          <p class="big" id="v-places">—</p>
+          <p class="note" id="v-places-note"></p>
+        </div>
+      </div>
+
+      <section aria-labelledby="map-title">
+        <div class="head">
+          <h2 id="map-title">Where visitors are</h2>
+          <span class="aside" id="map-aside"></span>
+        </div>
+        <div class="map" id="map"><div class="map-land" aria-hidden="true"></div></div>
+      </section>
+
+      <div class="duo">
+        <section aria-labelledby="cities-title">
+          <div class="head"><h2 id="cities-title">Cities</h2></div>
+          <ol class="rank" id="city-list"></ol>
+        </section>
+        <section aria-labelledby="countries-title">
+          <div class="head"><h2 id="countries-title">Countries</h2></div>
+          <ol class="rank" id="country-list"></ol>
+        </section>
+      </div>
+
+      <section aria-labelledby="visits-title">
+        <div class="head"><h2 id="visits-title">Visits per day</h2></div>
+        <div class="plot" id="visits-plot"></div>
+      </section>
+
+      <div class="duo">
+        <section aria-labelledby="pages-title">
+          <div class="head"><h2 id="pages-title">Pages</h2></div>
+          <ol class="rank" id="page-list"></ol>
+        </section>
+        <section aria-labelledby="sources-title">
+          <div class="head"><h2 id="sources-title">Where they came from</h2></div>
+          <ol class="rank" id="source-list"></ol>
+        </section>
+      </div>
     </div>
 
     <p class="error" id="error" hidden></p>

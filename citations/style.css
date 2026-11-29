@@ -64,6 +64,88 @@ button { cursor: pointer; }
 h1 { font-family: var(--serif); font-weight: 400; font-size: 40px; line-height: 1.1; letter-spacing: -.01em; margin: 0; }
 .aside { color: var(--faint); font-size: 13.5px; }
 
+/* Refresh: a quiet icon beside "Last checked" */
+.refresh-btn {
+  align-self: center; width: 26px; height: 26px; margin-left: -8px; padding: 0; border-radius: 50%;
+  border: 1px solid transparent; background: none; color: var(--faint); display: grid; place-items: center;
+  transition: color .15s, border-color .15s;
+}
+.refresh-btn:hover { color: var(--fg); border-color: var(--line); }
+.refresh-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.refresh-btn.busy { color: var(--series); cursor: progress; }
+.refresh-btn.busy svg { animation: spin 1s linear infinite; }
+.refresh-status { margin-left: -6px; }
+.refresh-status a { color: var(--muted); border-bottom: 1px solid var(--line); }
+.refresh-status.ok { color: var(--up); }
+.refresh-panel {
+  max-width: 560px; margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px;
+  font-size: 13.5px; color: var(--muted); animation: fadeUp .3s var(--ease) both;
+}
+.refresh-panel p { margin: 0; }
+.token-row { display: flex; gap: 8px; margin-top: 10px; }
+.token-row input {
+  flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; background: var(--bg);
+  font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.btn {
+  border: 1px solid var(--fg); background: var(--fg); color: var(--bg); border-radius: 6px; padding: 5px 12px;
+  font-size: 13px; font-weight: 500; white-space: nowrap;
+}
+.btn:hover { opacity: .85; }
+.panel-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px !important; font-size: 13px; }
+.panel-links a { border-bottom: 1px solid var(--line); }
+.panel-links a:hover { color: var(--fg); border-color: var(--fg); }
+.link-btn { border: 0; background: none; padding: 0; color: var(--faint); font-size: 13px; }
+.link-btn:hover { color: var(--fg); }
+
+.locked { margin: 18px 0 0; color: var(--muted); }
+.locked a { border-bottom: 1px solid var(--line); }
+.locked a:hover { color: var(--fg); border-color: var(--fg); }
+
+/* Citations / Visitors switch: the page title, two words */
+.views { display: flex; align-items: baseline; gap: 22px; }
+.views button {
+  border: 0; background: none; padding: 0; font: 400 40px/1.1 var(--serif); letter-spacing: -.01em;
+  color: color-mix(in srgb, var(--faint) 55%, var(--bg)); transition: color .25s;
+}
+.views button:hover { color: var(--muted); }
+.views button[aria-selected="true"] { color: var(--fg); cursor: default; }
+
+/* Ranked lists (cities, countries, pages, sources) */
+.rank { list-style: none; margin: 0; padding: 0; }
+.rank li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: baseline;
+  padding: 9px 0 8px; border-bottom: 1px solid var(--line); animation: fadeUp .45s var(--ease) both; animation-delay: var(--d, 0s);
+}
+.rank .name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank .name .flag { font-weight: 400; margin-right: 6px; }
+.rank .name small { font-weight: 400; color: var(--faint); font-size: 12.5px; margin-left: 6px; }
+.rank .val { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rank .val small { color: var(--faint); font-weight: 400; margin-left: 6px; }
+.rank .meter { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--grid); overflow: hidden; }
+.rank .meter i {
+  display: block; height: 100%; border-radius: 2px; background: var(--series);
+  transform-origin: left; animation: grow-x .7s var(--ease) both; animation-delay: var(--d, 0s);
+}
+.rank-more { margin-top: 10px; border: 0; background: none; padding: 0; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.rank-more:hover { color: var(--fg); border-color: var(--fg); }
+.rank-empty { color: var(--faint); font-size: 13.5px; padding: 10px 0; }
+
+/* World map: a dotted land mask plus one bubble per city */
+.map { position: relative; aspect-ratio: 1000 / 394; }
+.map-land {
+  position: absolute; inset: 0; background: var(--line);
+  -webkit-mask: url(world-dots.svg) center / 100% 100% no-repeat; mask: url(world-dots.svg) center / 100% 100% no-repeat;
+}
+:root[data-theme="dark"] .map-land { background: #333; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map-land { background: #333; } }
+.map svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.map .city { fill: var(--series); fill-opacity: .72; stroke: var(--bg); stroke-width: 1.5; cursor: default; transition: fill-opacity .2s; }
+.map .city:hover { fill-opacity: 1; }
+.map .ring { fill: var(--series); opacity: .25; transform-box: fill-box; transform-origin: center; animation: halo 2.6s ease-out infinite; pointer-events: none; }
+.map .map-label { fill: var(--muted); font: 500 11px var(--sans); pointer-events: none; }
+.visitors-empty { margin-top: 26px; }
+
 /* Tabs with a sliding underline */
 .range-row { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-top: 22px; border-bottom: 1px solid var(--line); }
 .tabs { position: relative; display: flex; gap: 22px; }
@@ -241,6 +323,7 @@ main { padding-bottom: 72px; }
 @keyframes pop { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes halo { 0% { transform: scale(1); opacity: .32; } 80%, 100% { transform: scale(3.2); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -254,6 +337,8 @@ main { padding-bottom: 72px; }
 }
 @media (max-width: 720px) {
   .wrap { padding-inline: 18px; }
+  .views { gap: 16px; } .views button { font-size: 32px; }
+  .map .map-label { display: none; }
   .page-head { padding-top: 30px; }
   h1 { font-size: 32px; }
   .tabs { gap: 16px; }

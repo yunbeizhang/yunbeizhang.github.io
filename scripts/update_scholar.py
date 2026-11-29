@@ -6,7 +6,8 @@ One author lookup gives the profile totals, Scholar's citations-per-year graph
 and every paper's citation count. Each run:
 
 * rewrites assets/scholar.json, the number shown beside "Scholar" on the homepage;
-* appends a snapshot to assets/scholar-history.json, one line per capture.
+* appends a snapshot to the history file (--history; the workflow keeps it in a
+  private repository), one line per capture.
 
 With --paper-years it also saves each paper's citations per year from Scholar's
 article page. That costs one extra SerpAPI search per cited paper, so the
@@ -217,14 +218,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--paper-years", action="store_true",
                         help="also save each paper's citations per year (one search per paper)")
+    parser.add_argument("--fresh", action="store_true",
+                        help="skip SerpAPI's one-hour cache (for runs started by hand)")
     parser.add_argument("--from-json", type=Path, nargs="+", metavar="PAGE",
                         help="import saved SerpAPI author response pages instead of making requests")
     parser.add_argument("--at", help="capture time for --from-json, as an ISO time with offset")
-    parser.add_argument("--output-dir", type=Path, default=ASSETS)
+    parser.add_argument("--output-dir", type=Path, default=ASSETS, help="where scholar.json is written")
+    parser.add_argument("--history", type=Path,
+                        help="history file to append to (default: OUTPUT_DIR/scholar-history.json)")
     args = parser.parse_args()
     author_id = os.environ.get("SCHOLAR_ID", "tVb54uUAAAAJ").strip()
     key = os.environ.get("SERPAPI_KEY", "").strip()
 
+    fresh = {"no_cache": "true"} if args.fresh else {}
     try:
         if args.from_json:
             if not args.at:
@@ -247,7 +253,7 @@ def main():
                 raise CaptureError("the SERPAPI_KEY secret is not set")
 
             def get_page(start):
-                return search(key, author_id=author_id, num=PAGE_SIZE, start=start, sort="title")
+                return search(key, author_id=author_id, num=PAGE_SIZE, start=start, sort="title", **fresh)
 
             at = utc_stamp(datetime.now(timezone.utc))
 
@@ -257,10 +263,10 @@ def main():
         if args.paper_years and counts:
             paper_years = read_paper_years(
                 lambda paper: search(key, author_id=author_id, view_op="view_citation",
-                                     citation_id=f"{author_id}:{paper}"),
+                                     citation_id=f"{author_id}:{paper}", **fresh),
                 sorted(paper for paper, n in counts.items() if n), author_id)
 
-        history_path = args.output_dir / "scholar-history.json"
+        history_path = args.history or args.output_dir / "scholar-history.json"
         history = load_history(history_path)
         is_newest = record(history, at, author_id, totals, yearly, papers, counts, paper_years)
         save_text(history_path, history_text(history))

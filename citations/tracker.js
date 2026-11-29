@@ -5,6 +5,7 @@
    No libraries; charts are plain SVG. Times are Pacific. */
 
 const HISTORY_URL = "../assets/scholar-history.json";
+const VISITORS_URL = "../assets/visitors.json";
 const DAY = 864e5;
 const TZ = "America/Los_Angeles";
 const NS = "http://www.w3.org/2000/svg";
@@ -57,18 +58,55 @@ const RANGES = [
 ];
 
 const S = {
-  range: "30d", mode: "total", paper: null, from: 0, to: 0, start: 0, end: 0, clipped: false,
+  view: "citations", range: "30d", mode: "total", paper: null, from: 0, to: 0, start: 0, end: 0, clipped: false,
   sort: "delta", search: "", changedOnly: false,
 };
 let D = null;
+let V = null;   // visitor statistics (visitors.json), or null before Google Analytics is connected
 let uid = 0;
 
 /* ------------------------------------------------------------------ data */
 
-async function load() {
-  const response = await fetch(HISTORY_URL, { cache: "no-store" });
-  if (!response.ok) throw new Error("The history file could not be read (" + response.status + ").");
-  const raw = await response.json();
+/* The data lives in the private repository yunbeizhang/analysis-data:
+   scholar-history.json (citations) and visitors.json (Google Analytics). This
+   page reads them through the GitHub API with the owner's token, saved once in a
+   browser via citations/?setup. Without it the page stays locked. Local previews
+   (like the sample copy) read files next to the site instead. */
+const DATA_REPO = "yunbeizhang/analysis-data";
+const DATA_FILE = "scholar-history.json";
+const LOCAL = ["127.0.0.1", "localhost", ""].includes(location.hostname);
+class Locked extends Error {}
+
+async function fetchHistory() {
+  if (LOCAL) {
+    const local = await fetch(HISTORY_URL, { cache: "no-store" }).catch(() => null);
+    if (local?.ok) return local.json();
+  }
+  if (!getToken()) throw new Locked("");
+  const response = await github(DATA_REPO, `/contents/${DATA_FILE}?ref=main`,
+    { headers: { Accept: "application/vnd.github.raw+json" } });
+  if ([401, 403, 404].includes(response.status)) throw new Locked("rejected");
+  if (!response.ok) throw new Error("GitHub returned " + response.status + " for the history file.");
+  return response.json();
+}
+
+/** Visitor statistics, or null if there are none yet. */
+async function fetchVisitors() {
+  try {
+    if (LOCAL) {
+      const local = await fetch(VISITORS_URL, { cache: "no-store" }).catch(() => null);
+      if (local?.ok) return await local.json();
+    }
+    if (!getToken()) return null;
+    const response = await github(DATA_REPO, "/contents/visitors.json?ref=main",
+      { headers: { Accept: "application/vnd.github.raw+json" } });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+function ingest(raw) {
   if (raw.schema_version !== 1 || !Array.isArray(raw.snapshots)) throw new Error("The history file has an unknown format.");
   const caps = raw.snapshots
     .map(s => ({ ...s, time: Date.parse(s.at) }))
@@ -845,17 +883,266 @@ function renderTiles(model) {
 function renderControls() {
   $("custom").hidden = S.range !== "custom";
   const chip = $("focus-chip");
-  chip.hidden = !S.paper;
+  chip.hidden = !S.paper || S.view === "visitors";
   if (S.paper) $("focus-name").textContent = shortTitle(titleOf(S.paper));
   for (const tabs of document.querySelectorAll(".tabs")) placeInk(tabs);
+}
+
+/* --------------------------------------------------------------- visitors */
+
+const dayIndex = key => Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10)) / DAY;
+const flag = code => /^[A-Z]{2}$/.test(code) && code !== "ZZ"
+  ? String.fromCodePoint(...[...code].map(c => 0x1F1E6 + c.charCodeAt(0) - 65)) : "";
+const USER_WINDOWS = { "7d": "7", "30d": "30", "6m": "182", "1y": "365", all: "all" };
+
+/** First and last day (as day numbers) of the selected range, for visitor data. */
+function visitorWindow() {
+  const keys = Object.keys(V.days || {});
+  const last = keys.length ? Math.max(...keys.map(dayIndex)) : pacificDay(Date.now());
+  const first = keys.length ? Math.min(...keys.map(dayIndex)) : last;
+  if (S.range === "custom") return { start: pacificDay(S.start), end: pacificDay(S.end) };
+  const days = RANGES.find(r => r.key === S.range).days;
+  return { start: days === Infinity ? first : last - days + 1, end: last, first };
+}
+
+function sumDays(field, start, end, pick) {
+  const totals = new Map();
+  for (const [key, value] of Object.entries(V[field] || {})) {
+    const d = dayIndex(key);
+    if (d < start || d > end) continue;
+    pick(value, totals);
+  }
+  return totals;
+}
+
+function renderVisitors(animate) {
+  const empty = $("visitors-empty");
+  if (!V || !Object.keys(V.days || {}).length) {
+    $("visitors-board").hidden = true;
+    empty.hidden = false;
+    empty.textContent = "Visitor statistics appear here once Google Analytics is connected.";
+    return;
+  }
+  const win = visitorWindow();
+  let visits = 0, views = 0;
+  for (const [key, day] of Object.entries(V.days)) {
+    const d = dayIndex(key);
+    if (d >= win.start && d <= win.end) { visits += day.visits || 0; views += day.views || 0; }
+  }
+  const cities = sumDays("cities", win.start, win.end, (day, totals) => {
+    for (const [place, [v, pv]] of Object.entries(day)) {
+      const t = totals.get(place) || [0, 0];
+      totals.set(place, [t[0] + v, t[1] + pv]);
+    }
+  });
+  const countries = new Map();
+  for (const [place, [v]] of cities) {
+    const code = place.split("|")[0];
+    countries.set(code, (countries.get(code) || 0) + v);
+  }
+  const named = [...cities].filter(([place]) => !place.endsWith("|(not set)"));
+
+  // Summary numbers. Unique visitors come from Google Analytics for fixed windows only.
+  const users = S.range === "custom" ? null : V.users?.[USER_WINDOWS[S.range]];
+  countTo($("v-users"), users ?? 0, n => users == null ? "—" : fmt.format(n));
+  $("v-users-note").textContent = users == null ? "not available for custom dates" : "";
+  countTo($("v-visits"), visits);
+  countTo($("v-views"), views);
+  const span = win.end - win.start + 1;
+  let before = 0, covered = false;
+  for (const [key, day] of Object.entries(V.days)) {
+    const d = dayIndex(key);
+    if (d >= win.start - span && d < win.start) { before += day.visits || 0; covered = true; }
+  }
+  const note = $("v-visits-note");
+  note.replaceChildren();
+  if (covered && before && S.range !== "all") {
+    const change = (visits - before) / before;
+    note.append(el("span", "delta " + tone(change), (change > 0 ? "+" : "") + pct.format(change)), " vs the " + plural(span, "day") + " before");
+  }
+  $("v-views-note").textContent = visits ? (views / visits).toFixed(1) + " pages a visit" : "";
+  countTo($("v-places"), named.length);
+  $("v-places-note").textContent = (named.length === 1 ? "city" : "cities") + " in " + plural(countries.size, "country", "countries");
+  $("map-aside").textContent = named.length ? plural(named.length, "city", "cities") + " in " + plural(countries.size, "country", "countries") : "";
+
+  drawMap(named, animate);
+  const placeName = place => { const [, region, city] = place.split("|"); return { city, region }; };
+  const countryName = code => V.countries?.[code] || code;
+  rankList($("city-list"), named.map(([place, [v, pv]]) => {
+    const { city, region } = placeName(place), code = place.split("|")[0];
+    return { name: city, flag: flag(code), sub: [region !== "(not set)" && region !== city ? region : "", countryName(code)].filter(Boolean).join(", "), value: v, extra: plural(pv, "view") };
+  }), "No cities in this range.");
+  rankList($("country-list"), [...countries].map(([code, v]) => ({ name: countryName(code) === "(not set)" ? "Unknown" : countryName(code), flag: flag(code), value: v })),
+    "No visits in this range.");
+  const pages = sumDays("pages", win.start, win.end, (day, totals) => {
+    for (const [path, n] of Object.entries(day)) totals.set(path, (totals.get(path) || 0) + n);
+  });
+  rankList($("page-list"), [...pages].map(([path, n]) => ({ name: path === "/" ? "Homepage" : path, sub: path === "/" ? "/" : "", value: n, unit: "views" })),
+    "No page views in this range.");
+  const sources = sumDays("sources", win.start, win.end, (day, totals) => {
+    for (const [source, n] of Object.entries(day)) totals.set(source, (totals.get(source) || 0) + n);
+  });
+  rankList($("source-list"), [...sources].map(([source, n]) => ({ name: sourceName(source), value: n })),
+    "No visits in this range.");
+  drawVisits(win, animate);
+}
+
+function sourceName(source) {
+  if (source === "(direct)") return "Direct or bookmarks";
+  if (source === "(not set)") return "Unknown";
+  const known = { google: "Google", bing: "Bing", "t.co": "X (Twitter)", "x.com": "X (Twitter)", "linkedin.com": "LinkedIn",
+    "lnkd.in": "LinkedIn", "scholar.google.com": "Google Scholar", "github.com": "GitHub", "chatgpt.com": "ChatGPT", baidu: "Baidu" };
+  return known[source] || source;
+}
+
+/** A ranked list with a share bar; shows the top 8, the rest on request. */
+function rankList(list, rows, emptyText) {
+  rows.sort((a, b) => b.value - a.value);
+  const max = Math.max(1, ...rows.map(r => r.value));
+  const expanded = list.dataset.expanded === "1";
+  const shown = expanded ? rows : rows.slice(0, 8);
+  const frag = document.createDocumentFragment();
+  if (!rows.length) frag.append(el("li", "rank-empty", emptyText));
+  shown.forEach((r, i) => {
+    const li = el("li");
+    li.style.setProperty("--d", Math.min(i, 12) * 30 + "ms");
+    const name = el("span", "name");
+    if (r.flag) name.append(el("span", "flag", r.flag));
+    name.append(r.name);
+    if (r.sub) name.append(el("small", null, r.sub));
+    name.title = [r.name, r.sub].filter(Boolean).join(", ");
+    const val = el("span", "val", fmt.format(r.value));
+    if (r.extra) val.append(el("small", null, r.extra));
+    const meter = el("span", "meter");
+    const bar = el("i");
+    bar.style.width = Math.max(2, r.value / max * 100) + "%";
+    meter.append(bar);
+    li.append(name, val, meter);
+    frag.append(li);
+  });
+  list.replaceChildren(frag);
+  list.nextElementSibling?.classList.contains("rank-more") && list.nextElementSibling.remove();
+  if (rows.length > 8) {
+    const more = el("button", "rank-more", expanded ? "Show fewer" : "Show all " + fmt.format(rows.length));
+    more.type = "button";
+    more.addEventListener("click", () => { list.dataset.expanded = expanded ? "" : "1"; renderVisitors(false); });
+    list.after(more);
+  }
+}
+
+/** World map: one bubble per city, sized by visits; the biggest pulse. */
+function drawMap(named, animate) {
+  const box = $("map");
+  box.querySelector("svg")?.remove();
+  const W = 1000, H = 394, NORTH = 84, SOUTH = -58;
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Map of visitor cities" }, box);
+  const points = named.map(([place, [v, pv]]) => ({ place, v, pv, at: V.places?.[place] }))
+    .filter(p => p.at && Number.isFinite(p.at.lat) && Number.isFinite(p.at.lon))
+    .sort((a, b) => b.v - a.v);
+  const max = Math.max(1, ...points.map(p => p.v));
+  const X = lon => (lon + 180) / 360 * W, Y = lat => (NORTH - Math.max(SOUTH, Math.min(NORTH, lat))) / (NORTH - SOUTH) * H;
+  // Small cities on top so they stay hoverable.
+  [...points].reverse().forEach((p, i, all) => {
+    const cx = X(p.at.lon), cy = Y(p.at.lat), r = 3.5 + 14 * Math.sqrt(p.v / max);
+    if (points.indexOf(p) < 5) svg("circle", { cx, cy, r, class: "ring" }, root).style.animationDelay = (points.indexOf(p) * .4) + "s";
+    const dot = svg("circle", { cx, cy, r, class: "city" }, root);
+    animateClass(dot, animate, "anim-pop", 150 + (all.length - i) * Math.min(25, 900 / all.length));
+    const [code, region, city] = p.place.split("|");
+    dot.addEventListener("pointerenter", () => {
+      const b = root.getBoundingClientRect();
+      showTip(b.left + cx * b.width / W, b.top + (cy - r) * b.height / H, tip => {
+        tipHead(tip, [region !== "(not set)" && region !== city ? region : "", V.countries?.[code] || code].filter(Boolean).join(", "),
+          fmt.format(p.v), p.v === 1 ? "visit" : "visits", (flag(code) ? flag(code) + " " : "") + city);
+        tipList(tip, [["Page views", fmt.format(p.pv)]]);
+      });
+    });
+    dot.addEventListener("pointerleave", hideTip);
+  });
+  // Label the biggest cities where a label fits clear of other bubbles and labels.
+  const radius = p => 3.5 + 14 * Math.sqrt(p.v / max);
+  const placed = points.map(p => ({ x: X(p.at.lon) - radius(p), y: Y(p.at.lat) - radius(p), width: 2 * radius(p), height: 2 * radius(p), place: p.place }));
+  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  let labelled = 0;
+  for (const p of points) {
+    if (labelled >= 6) break;
+    const cx = X(p.at.lon), cy = Y(p.at.lat), r = radius(p);
+    for (const [x, anchor] of [[cx + r + 4, "start"], [cx - r - 4, "end"]]) {
+      const t = label(root, x, cy + 4, p.place.split("|")[2], { class: "map-label", "text-anchor": anchor });
+      const box = t.getBBox();
+      if (placed.some(o => o.place !== p.place && overlaps(box, o))) { t.remove(); continue; }
+      placed.push(box);
+      animateClass(t, animate, "anim-fade", 900);
+      labelled++;
+      break;
+    }
+  }
+}
+
+/** Visits per day, week or month over the selected range. */
+function drawVisits(win, animate) {
+  const target = $("visits-plot");
+  const span = win.end - win.start + 1;
+  const unit = span <= 62 ? "day" : span <= 420 ? "week" : "month";
+  const keyOf = d => unit === "day" ? d : unit === "week" ? Math.floor((d - 4) / 7)
+    : dayDate(d).getUTCFullYear() * 12 + dayDate(d).getUTCMonth();
+  $("visits-title").textContent = "Visits per " + unit;
+  const totals = new Map();
+  for (const [key, day] of Object.entries(V.days)) {
+    const d = dayIndex(key);
+    if (d < win.start || d > win.end) continue;
+    totals.set(keyOf(d), (totals.get(keyOf(d)) || 0) + (day.visits || 0));
+  }
+  const buckets = [];
+  for (let k = keyOf(win.start); k <= keyOf(win.end); k++) buckets.push({ k, v: totals.get(k) || 0 });
+  const f = frame(target, chartHeight(target, 260, 220));
+  const m = { l: 40, r: 12, t: 20, b: 28 };
+  const ys = niceScale(0, Math.max(1, ...buckets.map(b => b.v)), 3);
+  const n = buckets.length, slot = (f.width - m.l - m.r) / n, w = Math.max(2, Math.min(22, slot * .7));
+  const Y = v => f.height - m.b - (v - ys.min) / (ys.max - ys.min) * (f.height - m.t - m.b);
+  const describe = k => unit === "day" ? UTC.dayYear.format(dayDate(k))
+    : unit === "week" ? "Week of " + UTC.dayYear.format(dayDate(k * 7 + 4))
+    : UTC.monthYear.format(new Date(Date.UTC(Math.floor(k / 12), k % 12, 1)));
+  const axis = (k, i) => unit === "day" ? UTC.day.format(dayDate(k))
+    : unit === "week" ? UTC.day.format(dayDate(k * 7 + 4)) : monthName(k, i === 0 || k % 12 === 0);
+  f.root.setAttribute("aria-label", "Visits per " + unit);
+  const grid = svg("g", { class: "grid" }, f.root);
+  for (const v of ys.ticks) {
+    svg("line", { x1: m.l, x2: f.width - m.r, y1: Y(v), y2: Y(v), class: v === 0 ? "zero" : null }, grid);
+    label(f.root, m.l - 8, Y(v) + 4, fmt.format(v), { "text-anchor": "end" });
+  }
+  const every = Math.max(1, Math.ceil(n / (f.width < 560 ? 4 : 7)));
+  const bars = [];
+  buckets.forEach((b, i) => {
+    const x = m.l + slot * i + (slot - w) / 2;
+    if ((n - 1 - i) % every === 0) label(f.root, x + w / 2, f.height - 8, axis(b.k, i), { "text-anchor": "middle" });
+    if (b.v) {
+      const bar = svg("path", { d: barPath(x, Y(0), Y(b.v), w), class: "bar" }, f.root);
+      animateClass(bar, animate, "anim-grow", Math.min(700, i * (700 / n)));
+      bars.push([b, bar]);
+    }
+    const hit = svg("rect", { x: m.l + slot * i, y: m.t - 10, width: slot, height: f.height - m.t - m.b + 10, class: "hit" }, f.root);
+    hit.addEventListener("pointerenter", () => {
+      for (const [other, node] of bars) node.classList.toggle("dim", other !== b);
+      const box = f.root.getBoundingClientRect();
+      showTip(box.left + (x + w / 2) * box.width / f.width, box.top + Y(b.v) * box.height / f.height, tip =>
+        tipHead(tip, describe(b.k), fmt.format(b.v), b.v === 1 ? "visit" : "visits"));
+    });
+    hit.addEventListener("pointerleave", () => { for (const [, node] of bars) node.classList.remove("dim"); hideTip(); });
+  });
 }
 
 /* ------------------------------------------------------------------ flow */
 
 function render({ animate = true } = {}) {
   hideTip();
-  const model = paperRows();
+  const visitors = S.view === "visitors";
+  $("board").hidden = visitors;
+  $("visitors-board").hidden = !visitors;
+  $("visitors-empty").hidden = true;
   renderControls();
+  showChecked();
+  if (visitors) { renderVisitors(animate); writeHash(); return; }
+  const model = paperRows();
   renderTiles(model);
   renderMain(animate);
   renderYears(animate);
@@ -888,8 +1175,9 @@ function placeInk(tabs, instant) {
 
 function writeHash() {
   const params = new URLSearchParams();
+  if (S.view !== "citations") params.set("tab", S.view);
   if (S.range !== "30d" && S.range !== "custom") params.set("range", S.range);
-  if (S.mode !== "total") params.set("view", S.mode);
+  if (S.mode !== "total") params.set("chart", S.mode);
   if (S.paper) params.set("paper", S.paper);
   const hash = params.toString();
   history.replaceState(null, "", hash ? "#" + hash : location.pathname + location.search);
@@ -898,7 +1186,8 @@ function readHash() {
   const params = new URLSearchParams(location.hash.slice(1));
   const range = params.get("range");
   if (RANGES.some(r => r.key === range && r.key !== "custom")) S.range = range;
-  if (params.get("view") === "gains") S.mode = "gains";
+  if (params.get("chart") === "gains") S.mode = "gains";
+  if (params.get("tab") === "visitors") S.view = "visitors";
   const paper = params.get("paper");
   if (paper && D.papers[paper]) S.paper = paper;
 }
@@ -979,10 +1268,19 @@ function setup() {
     b.addEventListener("click", () => { S.sort = b.dataset.sort; renderTable(paperRows()); });
   }
   addEventListener("keydown", e => { if (e.key === "Escape" && S.paper) selectPaper(null); });
+  for (const b of document.querySelectorAll("#views button")) {
+    b.addEventListener("click", () => {
+      if (S.view === b.dataset.view) return;
+      S.view = b.dataset.view;
+      for (const other of document.querySelectorAll("#views button")) other.setAttribute("aria-selected", String(other === b));
+      render();
+    });
+  }
 
-  let width = $("board").clientWidth, timer;
+  const main = document.querySelector("main");
+  let width = main.clientWidth, timer;
   new ResizeObserver(() => {
-    const now = $("board").clientWidth;
+    const now = main.clientWidth;
     if (now === width) return;
     width = now;
     clearTimeout(timer);
@@ -990,26 +1288,190 @@ function setup() {
       render({ animate: false });
       for (const tabs of document.querySelectorAll(".tabs")) placeInk(tabs, true);
     }, 120);
-  }).observe($("board"));
+  }).observe(main);
 }
 
 async function start() {
-  await load();
+  let raw;
+  try {
+    raw = await fetchHistory();
+  } catch (error) {
+    if (!(error instanceof Locked)) throw error;
+    if (error.message === "rejected") setToken("");  // don't keep a token that doesn't work
+    showLocked(error.message === "rejected" ? "GitHub didn't accept the saved token. It may have expired, "
+      + "or it lacks Contents: read on analysis-data. Paste a new one." : "");
+    return;
+  }
+  ingest(raw);
+  V = await fetchVisitors();
+  $("locked").hidden = true;
+  $("title").hidden = true;
+  $("views").hidden = false;
   if (D.sample) { $("sample-band").hidden = false; $("scholar-link").hidden = true; }
   readHash();
   setRange(S.range);
   for (const b of document.querySelectorAll("#ranges button")) b.setAttribute("aria-pressed", String(b.dataset.range === S.range));
   for (const b of document.querySelectorAll("#modes button")) b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode));
-  $("checked").textContent = "Last checked " + F.full.format(D.caps.at(-1).time) + " PT";
+  for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-selected", String(b.dataset.view === S.view));
+  $("refresh-btn").hidden = D.sample || !getToken();
   $("range-row").hidden = false;
-  $("board").hidden = false;
   render();
 }
 
+function showLocked(message) {
+  for (const id of ["range-row", "custom", "board", "visitors-board", "visitors-empty", "refresh-btn", "views"]) $(id).hidden = true;
+  $("title").hidden = false;
+  $("checked").textContent = "";
+  $("locked").hidden = false;
+  if (message || new URLSearchParams(location.search).has("setup")) openPanel(message);
+}
+
+/* ---------------------------------------------------------------- refresh */
+
+/* The refresh button starts the Scholar workflow through the GitHub API, waits
+   for the run, then reloads the history. The owner's token is a fine-grained
+   token with Actions: read and write on this site's repository and Contents:
+   read on analysis-data. It is kept only in this browser's storage and sent
+   only to api.github.com. The homepage checks for it too, so its citation
+   number opens this page only in the owner's browsers. */
+const REPO = "yunbeizhang/yunbeizhang.github.io";
+const WORKFLOW = "analytics.yml";
+const TOKEN_KEY = "citations-token";
+let memoryToken = "";
+let refreshing = false;
+
+function showChecked() {
+  const updated = V?.updated ? Date.parse(V.updated) : NaN;
+  $("checked").textContent = S.view === "visitors"
+    ? (Number.isFinite(updated) ? "Updated " + F.full.format(updated) + " PT" : "")
+    : "Last checked " + F.full.format(D.caps.at(-1).time) + " PT";
+}
+function getToken() {
+  try { return localStorage.getItem(TOKEN_KEY) || memoryToken; } catch { return memoryToken; }
+}
+function setToken(token) {
+  memoryToken = token;
+  try { token ? localStorage.setItem(TOKEN_KEY, token) : localStorage.removeItem(TOKEN_KEY); } catch { /* memory only */ }
+}
+function refreshStatus(text, { ok = false, link = null } = {}) {
+  const node = $("refresh-status");
+  node.className = "aside refresh-status" + (ok ? " ok" : "");
+  node.replaceChildren(text);
+  if (link) {
+    const a = el("a", null, "details");
+    a.href = link;
+    node.append(" · ", a);
+  }
+}
+function openPanel(message) {
+  $("refresh-why").textContent = message || "To open this page in this browser, save a fine-grained GitHub token with "
+    + "Contents: read on analysis-data and Actions: read and write on yunbeizhang.github.io (for refresh). "
+    + "It stays in this browser and is sent only to GitHub.";
+  $("token-forget").hidden = !getToken();
+  $("refresh-panel").hidden = false;
+  $("token-input").focus();
+}
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+function github(repo, path, options = {}) {
+  return fetch("https://api.github.com/repos/" + repo + path, {
+    ...options,
+    cache: "no-store",
+    headers: {
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      Authorization: "Bearer " + getToken(),
+      ...(options.headers || {}),
+    },
+  });
+}
+
+async function refreshNow() {
+  if (refreshing) return;
+  if (!getToken()) { openPanel(); return; }
+  refreshing = true;
+  const button = $("refresh-btn");
+  button.classList.add("busy");
+  button.setAttribute("aria-busy", "true");
+  const before = D.caps.at(-1);
+  const clicked = Date.now();
+  try {
+    refreshStatus("Starting…");
+    const start = await github(REPO, `/actions/workflows/${WORKFLOW}/dispatches`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: "main" }),
+    });
+    if ([401, 403, 404].includes(start.status)) {
+      refreshStatus("");
+      openPanel("GitHub didn't let the saved token start a check. It may have expired, or it lacks Actions: read and write "
+        + "on yunbeizhang.github.io. Paste a new one.");
+      return;
+    }
+    if (!start.ok) throw new Error("dispatch " + start.status);
+
+    // Find the run this click started, then wait for it to finish (up to ~6 minutes).
+    let run = null;
+    for (let i = 0; i < 90; i++) {
+      await sleep(i < 3 ? 2500 : 4000);
+      if (!run) {
+        const list = await github(REPO, `/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=5`);
+        if (list.ok) run = ((await list.json()).workflow_runs || []).find(r => Date.parse(r.created_at) >= clicked - 60e3) || null;
+      } else {
+        const one = await github(REPO, `/actions/runs/${run.id}`);
+        if (one.ok) run = await one.json();
+      }
+      if (run?.status === "completed") break;
+      refreshStatus(!run || run.status === "queued" || run.status === "waiting" ? "Waiting for GitHub…" : "Checking Scholar…");
+    }
+    if (!run || run.status !== "completed") { refreshStatus("Still running on GitHub", { link: run?.html_url }); return; }
+    if (run.conclusion !== "success") { refreshStatus("The check failed", { link: run.html_url }); return; }
+
+    refreshStatus("Loading…");
+    ingest(await fetchHistory());
+    V = await fetchVisitors();
+    if (S.range !== "custom") setRange(S.range);
+    showChecked();
+    render();
+    const latest = D.caps.at(-1);
+    const change = latest.citations - before.citations;
+    refreshStatus(latest.time <= before.time ? "No new check saved"
+      : change ? signed(change) + " since the last check" : "No change on Scholar", { ok: change > 0 });
+  } catch {
+    refreshStatus("Couldn't reach GitHub", { link: "https://github.com/" + REPO + "/actions/workflows/" + WORKFLOW });
+  } finally {
+    refreshing = false;
+    button.classList.remove("busy");
+    button.removeAttribute("aria-busy");
+  }
+}
+
+function setupRefresh() {
+  $("refresh-btn").addEventListener("click", event => {
+    if (event.shiftKey || event.altKey) openPanel();  // manage the saved token
+    else refreshNow();
+  });
+  $("refresh-panel").addEventListener("submit", event => {
+    event.preventDefault();
+    const token = $("token-input").value.trim();
+    if (!token) return;
+    setToken(token);
+    $("token-input").value = "";
+    $("refresh-panel").hidden = true;
+    history.replaceState(null, "", location.pathname + location.hash);
+    start().catch(showError);
+  });
+  $("token-forget").addEventListener("click", () => {
+    setToken("");
+    $("refresh-panel").hidden = true;
+    refreshStatus("");
+    showLocked("");
+  });
+  $("panel-close").addEventListener("click", () => { $("refresh-panel").hidden = true; });
+}
+
 setup();
-start().catch(error => {
+setupRefresh();
+function showError(error) {
   const box = $("error");
   box.hidden = false;
-  box.textContent = (error && error.message ? error.message + " " : "")
-    + "Open this page through a local web server (see the README), not as a file.";
-});
+  box.textContent = (error && error.message ? error.message + " " : "") + "Try reloading the page.";
+}
+start().catch(showError);
