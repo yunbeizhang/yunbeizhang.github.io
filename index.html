@@ -8,7 +8,7 @@
      local previews and in the owner's browsers (those that hold the citation-page token). -->
 <script>
 (function(){
-  var GA_ID = "";
+  var GA_ID = "G-4ZQ8CC61QC";
   try { if(!GA_ID || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || localStorage.getItem("citations-token")) return; }
   catch(e){ if(!GA_ID) return; }
   var s = document.createElement("script"); s.async = true; s.src = "https://www.googletagmanager.com/gtag/js?id=" + GA_ID;
@@ -384,7 +384,7 @@ footer .wrap{display:flex; justify-content:space-between; gap:12px; flex-wrap:wr
 <footer>
   <div class="wrap">
     <span>© 2026 Yunbei Zhang</span>
-    <span>Last updated October 2026<span id="visits" hidden> · <span id="vercount_value_site_uv"></span> visitors</span></span>
+    <span>Last updated <span id="lastUpdated">November 2026</span><span id="visits" hidden> · <span id="vercount_value_site_uv"></span> visitors</span></span>
   </div>
 </footer>
 
@@ -900,6 +900,15 @@ $("#pressList").innerHTML = PRESS.map(m => `
   });
   paint();
 })();
+
+/* "Last updated": the month of the latest commit that changed this page (index.html),
+   so the bot's daily citation updates don't count. The text in the footer is the fallback. */
+fetch("https://api.github.com/repos/yunbeizhang/yunbeizhang.github.io/commits?path=index.html&per_page=1")
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(c => {
+    const d = new Date(c && c[0] && c[0].commit.committer.date);
+    if(!isNaN(d)) $("#lastUpdated").textContent = new Intl.DateTimeFormat("en-US", {month:"long", year:"numeric", timeZone:"America/Los_Angeles"}).format(d);
+  }).catch(() => {});
 
 /* Visitor count (vercount.one). Shows once the counter loads — i.e. on the live site. */
 (function(){
