@@ -37,6 +37,7 @@ function pacificDay(time) {
   return Date.UTC(+p.year, +p.month - 1, +p.day) / DAY;
 }
 const dayDate = day => new Date(day * DAY);
+const stamp = time => F.day.format(time) + ", " + F.time.format(time);
 const isInt = Number.isSafeInteger;
 const signed = n => n == null ? "—" : n > 0 ? "+" + fmt.format(n) : n < 0 ? "−" + fmt.format(-n) : "0";
 const tone = n => n > 0 ? "up" : n < 0 ? "down" : "";
@@ -49,6 +50,7 @@ function shortTitle(title) {
 }
 
 const RANGES = [
+  { key: "1d", label: "1D", days: 1, name: "day" },
   { key: "7d", label: "7D", days: 7, name: "7 days" },
   { key: "30d", label: "30D", days: 30, name: "30 days" },
   { key: "6m", label: "6M", days: 182, name: "6 months" },
@@ -135,6 +137,8 @@ const scholarUrl = id => "https://scholar.google.com/citations?" + new URLSearch
   view_op: "view_citation", hl: "en", user: D.author, citation_for_view: id.includes(":") ? id : D.author + ":" + id,
 });
 
+const SLACK = 3 * 3600e3;
+
 function setRange(key) {
   S.range = key;
   const caps = D.caps, last = caps.length - 1;
@@ -150,10 +154,18 @@ function setRange(key) {
   S.end = caps[last].time;
   const target = range.days === Infinity ? -Infinity : S.end - range.days * DAY;
   let from = -1;
-  for (let i = last - 1; i >= 0; i--) if (caps[i].time <= target) { from = i; break; }
+  if (range.days !== Infinity) {
+    // Scheduled checks drift by minutes to an hour, so take whichever check is
+    // closest to the target: the last one at or before it, or one shortly after.
+    let before = -1;
+    for (let i = last - 1; i >= 0; i--) if (caps[i].time <= target) { before = i; break; }
+    const next = before + 1;
+    const after = next < last && caps[next].time - target <= SLACK ? next : -1;
+    from = after >= 0 && (before < 0 || caps[after].time - target < target - caps[before].time) ? after : before;
+  }
   S.clipped = from < 0 && range.days !== Infinity;
   S.from = Math.max(0, from);
-  S.start = from < 0 ? caps[0].time : target;
+  S.start = from < 0 ? caps[0].time : Math.max(target, caps[from].time);
 }
 
 /** Paper counts at the start and end of the window. */
@@ -501,6 +513,7 @@ function drawLine(target, animate) {
 
 function gainBuckets() {
   const span = (S.end - S.start) / DAY;
+  if (span < 2.5) return checkBuckets();
   const unit = span <= 62 ? "day" : span <= 420 ? "week" : "month";
   const keyOf = day => {
     if (unit === "day") return day;
@@ -532,6 +545,25 @@ function gainBuckets() {
   const axis = (k, i) => unit === "day" ? UTC.day.format(dayDate(k))
     : unit === "week" ? UTC.day.format(dayDate(k * 7 + 4)) : monthName(k, i === 0 || k % 12 === 0);
   return { unit, buckets, nowKey, describe, axis };
+}
+
+/** Gains between consecutive checks, for windows of a day or two. */
+function checkBuckets() {
+  const buckets = [];
+  let prev = valueOf(D.caps[S.from]), prevTime = D.caps[S.from].time;
+  if (!isInt(prev)) prev = undefined;
+  for (let i = S.from + 1; i <= S.to; i++) {
+    const v = valueOf(D.caps[i]);
+    if (!isInt(v)) continue;
+    buckets.push({ k: i, gain: prev !== undefined ? v - prev : null, checks: 1, note: "Since " + stamp(prevTime) });
+    prev = v;
+    prevTime = D.caps[i].time;
+  }
+  return {
+    unit: "check", buckets, nowKey: -1,
+    describe: k => F.full.format(D.caps[k].time) + " PT",
+    axis: k => stamp(D.caps[k].time),
+  };
 }
 
 function drawBars(target, animate) {
@@ -591,7 +623,7 @@ function drawBars(target, animate) {
       const top = Y(Math.max(0, b.gain || 0));
       showTip(box.left + (x + w / 2) * box.width / f.width, box.top + top * box.height / f.height, tipBox => {
         tipHead(tipBox, g.describe(b.k), b.gain == null ? "—" : signed(b.gain), "citations");
-        tipList(tipBox, [[b.checks ? plural(b.checks, "check") : "No check", b.gain == null ? "before tracking" : ""]]);
+        tipList(tipBox, [[b.note || (b.checks ? plural(b.checks, "check") : "No check"), b.gain == null ? "before tracking" : ""]]);
       });
     });
     hit.addEventListener("pointerleave", () => { bars.forEach(node => node.classList.remove("dim")); hideTip(); });
@@ -771,7 +803,9 @@ function sparkline(id) {
 function renderTable(model) {
   const tools = $("paper-tools"), wrap = $("papers-wrap"), empty = $("papers-empty");
   $("papers-aside").textContent = model.rows.length
-    ? plural(model.rows.length, "paper") + (model.partial && model.comparable ? " · since " + F.day.format(model.before.time) : "")
+    ? plural(model.rows.length, "paper") + (!model.comparable ? ""
+      : S.range === "1d" ? " · since " + stamp(model.before.time)
+      : model.partial ? " · since " + F.day.format(model.before.time) : "")
     : "";
   if (!model.rows.length) {
     tools.hidden = true; wrap.hidden = true; empty.hidden = false;
@@ -831,6 +865,7 @@ function renderTable(model) {
 function rangeLabel() {
   if (S.range === "custom") return F.day.format(S.start) + " → " + F.day.format(S.end);
   if (S.clipped || S.range === "all") return "since " + F.day.format(D.caps[0].time);
+  if (S.range === "1d") return "since " + stamp(D.caps[S.from].time);
   return "";
 }
 
@@ -844,7 +879,7 @@ function renderTiles(model) {
   gainNode.className = "big";
   const span = Math.max(1, (S.end - S.start) / DAY);
   $("t-gain-note").textContent = gain == null ? ""
-    : ["≈ " + (gain / span).toFixed(1) + " a day", rangeLabel()].filter(Boolean).join(" · ");
+    : [S.range === "1d" && !S.clipped ? "" : "≈ " + (gain / span).toFixed(1) + " a day", rangeLabel()].filter(Boolean).join(" · ");
 
   // Some imported checks have totals only: compare indices between the first and
   // last checks in the window that have them.
@@ -943,9 +978,12 @@ function renderVisitors(animate) {
   const named = [...cities].filter(([place]) => !place.endsWith("|(not set)"));
 
   // Summary numbers. Unique visitors come from Google Analytics for fixed windows only.
-  const users = S.range === "custom" ? null : V.users?.[USER_WINDOWS[S.range]];
+  const users = S.range === "custom" ? null
+    : S.range === "1d" ? Object.entries(V.days).find(([key]) => dayIndex(key) === win.end)?.[1].users ?? null
+    : V.users?.[USER_WINDOWS[S.range]];
   countTo($("v-users"), users ?? 0, n => users == null ? "—" : fmt.format(n));
-  $("v-users-note").textContent = users == null ? "not available for custom dates" : "";
+  $("v-users-note").textContent = S.range === "1d" ? UTC.dayYear.format(dayDate(win.end))
+    : users == null ? "not available for custom dates" : "";
   countTo($("v-visits"), visits);
   countTo($("v-views"), views);
   const span = win.end - win.start + 1;
@@ -958,7 +996,7 @@ function renderVisitors(animate) {
   note.replaceChildren();
   if (covered && before && S.range !== "all") {
     const change = (visits - before) / before;
-    note.append(el("span", "delta " + tone(change), (change > 0 ? "+" : "") + pct.format(change)), " vs the " + plural(span, "day") + " before");
+    note.append(el("span", "delta " + tone(change), (change > 0 ? "+" : "") + pct.format(change)), span === 1 ? " vs the day before" : " vs the " + plural(span, "day") + " before");
   }
   $("v-views-note").textContent = visits ? (views / visits).toFixed(1) + " pages a visit" : "";
   countTo($("v-places"), named.length);
